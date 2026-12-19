@@ -46,7 +46,7 @@
 #include <boost/thread/locks.hpp>
 
 #include <ikos/analyzer/analysis/memory_location.hpp>
-#include <ikos/analyzer/util/source_location.hpp>
+
 
 namespace ikos {
 namespace analyzer {
@@ -147,12 +147,8 @@ void DynAllocMemoryLocation::dump(std::ostream& o) const {
   auto fun = this->_call->code()->function();
   o << "dyn_alloc:" << fun->name() << ":";
 
-  SourceLocation loc = source_location(this->_call);
-  if (loc) {
-    o << loc.line() << ":" << loc.column();
-  } else {
-    o << this->_call;
-  }
+  // Local AR has no LLVM frontend source metadata.
+  o << this->_call;
 
   if (!this->_context->empty()) {
     o << ":" << this->_context;

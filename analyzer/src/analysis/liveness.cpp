@@ -406,15 +406,6 @@ boost::optional< const LivenessAnalysis::VariableRefList& > LivenessAnalysis::
   }
 }
 
-boost::optional< const LivenessAnalysis::VariableRefList& > LivenessAnalysis::
-    dead_at_end(ar::BasicBlock* bb) const {
-  auto it = this->_dead_at_end_map.find(bb);
-  if (it != this->_dead_at_end_map.end()) {
-    return it->second;
-  } else {
-    return boost::none;
-  }
-}
 
 void LivenessAnalysis::run() {
   ar::Bundle* bundle = _ctx.bundle;

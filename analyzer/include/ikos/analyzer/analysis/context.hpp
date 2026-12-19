@@ -128,6 +128,16 @@ public:
         function_pointer(nullptr),
         pointer(nullptr) {}
 
+  /// Standalone transfer context: reporting and fixpoint services are absent.
+  /// Only local execution-engine clients may use this constructor.
+  Context(ar::Bundle* bundle_, AnalysisOptions options,
+          MemoryFactory& memory, VariableFactory& variables,
+          LiteralFactory& literals, CallContextFactory& calls)
+      : bundle(bundle_), opts(std::move(options)), wd{}, output_db(nullptr), mem_factory(&memory),
+        var_factory(&variables), lit_factory(&literals),
+        call_context_factory(&calls), fixpoint_parameters(nullptr),
+        liveness(nullptr), function_pointer(nullptr), pointer(nullptr) {}
+
   /// \brief No copy constructor
   Context(const Context&) = delete;
 

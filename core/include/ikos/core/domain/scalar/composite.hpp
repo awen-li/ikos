@@ -1348,7 +1348,11 @@ public:
       this->_points_to_map.refine(p, PointsToSetT::empty());
     } else {
       this->_points_to_map.refine(p, set.points_to());
-      this->_integer.refine(ScalarVariableTrait::offset_var(p), set.offsets());
+      // PointerSet offsets describe non-null pointers only. Null remains a
+      // feasible value when the pointer's nullity is not known to be non-null.
+      if (this->_nullity.is_non_null(p)) {
+        this->_integer.refine(ScalarVariableTrait::offset_var(p), set.offsets());
+      }
     }
   }
 

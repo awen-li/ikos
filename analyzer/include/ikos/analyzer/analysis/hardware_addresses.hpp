@@ -78,6 +78,10 @@ public:
       const llvm::cl::list< std::string >& hardware_addresses,
       const llvm::cl::opt< std::string >& hardware_addresses_file);
 
+  /// Empty hardware ranges for embedding without command-line parsing.
+  explicit HardwareAddresses(ar::Bundle* bundle)
+      : _data_layout(bundle->data_layout()) {}
+
   /// \brief Add a range from a string
   void add_range(StringRef);
 

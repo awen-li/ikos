@@ -107,8 +107,15 @@ public:
   /// \brief Return a list of dead variables at the end of the given block
   ///
   /// Returns boost::none if we have no information
-  boost::optional< const VariableRefList& > dead_at_end(
-      ar::BasicBlock* bb) const;
+  boost::optional< const VariableRefList& > dead_at_end(ar::BasicBlock* bb) const {
+  auto it = this->_dead_at_end_map.find(bb);
+  if (it != this->_dead_at_end_map.end()) {
+    return it->second;
+  } else {
+    return boost::none;
+  }
+}
+
 
   /// \brief Run the analysis
   void run();
