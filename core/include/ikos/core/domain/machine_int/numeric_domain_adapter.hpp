@@ -254,6 +254,7 @@ private:
   /// Apply the wrap-around semantic for machine integers of the given bit-width
   /// and sign.
   void wrap(VariableRef x, VariableRef y, uint64_t bit_width, Signedness sign) {
+    const auto input = x == y ? ZInterval::top() : this->_inv.to_interval(y);
     if (sign == Signed) {
       ZNumber n = power_of_2(bit_width);
       ZNumber m = power_of_2(bit_width - 1);
@@ -267,6 +268,15 @@ private:
       this->_inv.apply(ZBinaryOperator::Mod, x, y, n);
     } else {
       ikos_unreachable("unreachable");
+    }
+    // Modulo wrapping cannot increase a nonnegative source, or decrease a
+    // nonpositive one. Preserve this cross-width order when the source still
+    // exists; in-place wrapping must not compare against its overwritten value.
+    if (x != y && !input.is_bottom()) {
+      if (input.lb() >= ZBound(0))
+        this->_inv.add(ZVariableExpression(x) <= ZVariableExpression(y));
+      if (input.ub() <= ZBound(0))
+        this->_inv.add(ZVariableExpression(x) >= ZVariableExpression(y));
     }
   }
 

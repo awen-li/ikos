@@ -47,6 +47,7 @@
 
 #include <ikos/core/domain/machine_int/numeric_domain_adapter.hpp>
 #include <ikos/core/domain/numeric/interval.hpp>
+#include <ikos/core/domain/numeric/var_packing_dbm.hpp>
 #include <ikos/core/example/machine_int/variable_factory.hpp>
 
 using ZNumber = ikos::core::ZNumber;
@@ -591,4 +592,58 @@ BOOST_AUTO_TEST_CASE(to_interval) {
   e2.add(Int(-3, 32, Signed), y);
   BOOST_CHECK(inv.to_interval(e2) ==
               Interval(Int(-9, 32, Signed), Int(-4, 32, Signed)));
+}
+
+BOOST_AUTO_TEST_CASE(wrapped_nonnegative_source_preserves_order) {
+  using DBM = ikos::core::numeric::VarPackingDBM< ZNumber, Variable >;
+  using Domain = ikos::core::machine_int::NumericDomainAdapter< Variable, DBM >;
+  VariableFactory factory;
+  auto source = factory.get("source", 64, Signed);
+  auto result = factory.get("result", 32, Signed);
+  auto inv = Domain(DBM::top());
+  inv.set(source, Interval(Int(0, 64, Signed), Int(INT64_MAX, 64, Signed)));
+  inv.apply(UnaryOperator::Trunc, result, source);
+  auto impossible = inv;
+  impossible.add(Predicate::GT, result, source);
+  BOOST_CHECK(impossible.is_bottom());
+  // Narrowing is not equality or a nonnegative-result guarantee.
+  inv.add(Predicate::LT, result, Int(0, 32, Signed));
+  BOOST_CHECK(!inv.is_bottom());
+  inv.add(Predicate::EQ, source, Int(INT64_C(2147483648), 64, Signed));
+  BOOST_CHECK(!inv.is_bottom());
+
+  inv = Domain(DBM::top());
+  inv.set(source, Interval(Int(INT64_MIN, 64, Signed), Int(0, 64, Signed)));
+  inv.apply(UnaryOperator::Trunc, result, source);
+  impossible = inv;
+  impossible.add(Predicate::LT, result, source);
+  BOOST_CHECK(impossible.is_bottom());
+  inv.add(Predicate::GT, result, Int(0, 32, Signed));
+  BOOST_CHECK(!inv.is_bottom());
+
+  inv = Domain(DBM::top());
+  inv.apply(UnaryOperator::Trunc, result, source);
+  auto less = inv, greater = inv;
+  less.add(Predicate::LT, result, source);
+  greater.add(Predicate::GT, result, source);
+  BOOST_CHECK(!less.is_bottom());
+  BOOST_CHECK(!greater.is_bottom());
+}
+
+BOOST_AUTO_TEST_CASE(wrapped_order_concrete_oracle) {
+  VariableFactory factory;
+  auto source = factory.get("source", 8, Signed);
+  for (auto sign : {Signed, Unsigned}) {
+    auto result = factory.get(sign == Signed ? "signed" : "unsigned", 4, sign);
+    for (int value = -128; value <= 127; ++value) {
+      auto inv = IntervalDomain(NumericIntervalDomain::top());
+      inv.assign(source, Int(value, 8, Signed));
+      inv.apply(UnaryOperator::Trunc, result, source);
+      int expected = (value % 16 + 16) % 16;
+      if (sign == Signed && expected >= 8)
+        expected -= 16;
+      BOOST_CHECK(inv.to_interval(result) == Interval(Int(expected, 4, sign)));
+      BOOST_CHECK(inv.to_interval(source) == Interval(Int(value, 8, Signed)));
+    }
+  }
 }

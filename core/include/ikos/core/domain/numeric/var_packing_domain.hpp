@@ -53,6 +53,7 @@
 
 #pragma once
 
+#include <map>
 #include <memory>
 #include <unordered_map>
 
@@ -834,6 +835,42 @@ public:
     } else {
       this->union_binary_op_with(other, JoinOperator{});
     }
+  }
+
+  void join_loop_with(const VarPackingDomain& other) override {
+    // Independently initialized counters can be in different packs. Infer
+    // only differences witnessed by singleton values on BOTH incoming states.
+    // Grouping by the change avoids a quadratic search over variable pairs.
+    std::map< Number, std::pair< VariableRef, Number > > changes;
+    LinearConstraintSystemT common;
+    if (!this->is_bottom() && !other.is_bottom()) {
+      for (auto x : this->_equiv_relation.variables()) {
+        auto before = this->to_interval(x).singleton();
+        auto after = other.to_interval(x).singleton();
+        if (!before || !after || *before == *after) {
+          continue;
+        }
+        auto [it, inserted] =
+            changes.emplace(*after - *before, std::make_pair(x, *before));
+        if (!inserted) {
+          common.add(LinearExpressionT(x) -
+                         LinearExpressionT(it->second.first) ==
+                     *before - it->second.second);
+        }
+      }
+    }
+    this->join_with(other);
+    this->add(common);
+  }
+
+  void join_loop_with(VarPackingDomain&& other) override {
+    this->join_loop_with(static_cast< const VarPackingDomain& >(other));
+  }
+
+  VarPackingDomain join_loop(const VarPackingDomain& other) const override {
+    auto result = *this;
+    result.join_loop_with(other);
+    return result;
   }
 
   VarPackingDomain join(const VarPackingDomain& other) const override {

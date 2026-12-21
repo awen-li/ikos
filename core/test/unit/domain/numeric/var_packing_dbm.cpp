@@ -88,6 +88,59 @@ BOOST_AUTO_TEST_CASE(is_top_and_bottom) {
   BOOST_CHECK(inv.is_top());
 }
 
+BOOST_AUTO_TEST_CASE(loop_join_independent_counters) {
+  VariableFactory factory;
+  Variable x(factory.get("index")), y(factory.get("length"));
+  Variable z(factory.get("different_step"));
+  auto entry = VarPackingDBM::top(), back = VarPackingDBM::top();
+  entry.assign(x, ZNumber(0));
+  entry.assign(y, ZNumber(5));
+  entry.assign(z, ZNumber(0));
+  back.assign(x, ZNumber(1));
+  back.assign(y, ZNumber(6));
+  back.assign(z, ZNumber(2));
+  for (unsigned form = 0; form != 3; ++form) {
+    auto result = entry;
+    if (form == 0)
+      result.join_loop_with(back);
+    else if (form == 1)
+      result.join_loop_with(VarPackingDBM(back));
+    else
+      result = entry.join_loop(back);
+    BOOST_CHECK(entry.leq(result));
+    BOOST_CHECK(back.leq(result));
+    result.add(VariableExpr(x) == 0);
+    BOOST_CHECK(result.to_interval(y) == Interval(5));
+    BOOST_CHECK(result.to_interval(z) == Interval(Bound(0), Bound(2)));
+  }
+  auto result = entry.join_loop(back);
+  auto third = back;
+  third.assign(x, ZNumber(2));
+  third.assign(y, ZNumber(9));
+  result.join_loop_with(third);
+  BOOST_CHECK(third.leq(result));
+  BOOST_CHECK(entry.leq(result));
+  BOOST_CHECK(back.leq(result));
+  result.join_loop_with(VarPackingDBM::top());
+  BOOST_CHECK(result.is_top());
+  BOOST_CHECK(entry.join_loop(VarPackingDBM::bottom()).equals(entry));
+}
+
+BOOST_AUTO_TEST_CASE(loop_join_requires_singleton_evidence) {
+  VariableFactory factory;
+  Variable x(factory.get("index")), y(factory.get("length"));
+  auto entry = VarPackingDBM::top(), back = VarPackingDBM::top();
+  entry.assign(x, ZNumber(0));
+  entry.assign(y, ZNumber(0));
+  back.set(x, Interval(Bound(1), Bound(2)));
+  back.set(y, Interval(Bound(1), Bound(2)));
+  auto result = entry.join_loop(back);
+  BOOST_CHECK(back.leq(result));
+  result.add(VariableExpr(x) == 1);
+  result.add(VariableExpr(y) == 2);
+  BOOST_CHECK(!result.is_bottom());
+}
+
 BOOST_AUTO_TEST_CASE(set_to_top_and_bottom) {
   VariableFactory vfac;
 
