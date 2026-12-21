@@ -1737,6 +1737,49 @@ public:
     }
   }
 
+  /// Execute a reviewed repeated integer store using the core memory domain.
+  /// False means unsupported operands; no successful effect may be inferred.
+  /// This does not establish allocation bounds or implement a container ABI.
+  bool exec_fill(ar::Value* destination, ar::Value* value, ar::Value* count) {
+    auto* integer = dyn_cast< ar::IntegerType >(value->type());
+    auto* size_type = dyn_cast< ar::IntegerType >(count->type());
+    if (!integer || integer->bit_width() % 8 != 0 || !size_type ||
+        size_type->sign() != Unsigned ||
+        size_type->bit_width() != this->_data_layout.pointers.bit_width ||
+        !isa< ar::PointerType >(destination->type())) {
+      return false;
+    }
+    const auto& size = this->_lit_factory.get_scalar(count);
+    if (size.is_undefined() ||
+        (size.is_var() &&
+         !this->_inv.normal().uninit_is_initialized(size.var()))) {
+      return false;
+    }
+    const auto counts = size.is_machine_int()
+                            ? IntInterval(size.machine_int())
+                            : this->_inv.normal().int_to_interval(size.var());
+    if (counts.is_bottom() || counts.ub().is_zero()) {
+      return true;
+    }
+    const auto& ptr = this->_lit_factory.get_scalar(destination);
+    const auto& rhs = this->_lit_factory.get_scalar(value);
+    if (!ptr.is_pointer_var() ||
+        !this->_inv.normal().uninit_is_initialized(ptr.var()) ||
+        !this->_inv.normal().nullity_is_non_null(ptr.var()) ||
+        rhs.is_undefined() ||
+        (rhs.is_var() &&
+         !this->_inv.normal().uninit_is_initialized(rhs.var()))) {
+      return false;
+    }
+    this->_inv.normal().mem_fill(ptr.var(),
+                                 rhs,
+                                 size,
+                                 MachineInt(integer->bit_width() / 8,
+                                            size_type->bit_width(),
+                                            Unsigned));
+    return true;
+  }
+
   /// \brief Execute an ExtractElement statement
   void exec(ar::ExtractElement* s) override {
     if (s->has_undefined_constant_operand()) {

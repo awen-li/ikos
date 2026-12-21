@@ -1755,6 +1755,76 @@ public:
     }
   }
 
+  /// Fill count consecutive integer elements, not repeated bytes.
+  /// Like mem_write, callers establish initialized operands and valid access.
+  /// Update existing cells without enumerating count or introducing another
+  /// memory representation. Unmaterialized cells remain unknown on later reads.
+  void mem_fill(VariableRef dest,
+                const LiteralT& value,
+                const LiteralT& count,
+                const MachineInt& element_size) {
+    ikos_assert(ScalarVariableTrait::is_pointer(dest));
+    ikos_assert(element_size.sign() == Unsigned &&
+                element_size.is_strictly_positive());
+    if (this->is_bottom()) {
+      return;
+    }
+    auto counts = count.is_machine_int()
+                      ? IntInterval(count.machine_int())
+                      : this->_scalar.int_to_interval(count.var());
+    ikos_assert(counts.sign() == Unsigned);
+    if (counts.ub().is_zero()) {
+      return;
+    }
+    auto addrs = this->_scalar.pointer_to_points_to(dest);
+    if (addrs.is_top()) {
+      this->mem_forget_cells();
+      return;
+    }
+    if (addrs.is_empty()) {
+      this->set_to_bottom();
+      return;
+    }
+    const auto offsets = this->_scalar.pointer_offset_to_interval(dest);
+    const auto width = offsets.bit_width();
+    const ZNumber begin = offsets.lb().to_z_number();
+    const ZNumber bytes = element_size.to_z_number();
+    const ZNumber guaranteed_end = begin + counts.lb().to_z_number() * bytes;
+    const ZNumber possible_end =
+        offsets.ub().to_z_number() + counts.ub().to_z_number() * bytes;
+    const bool wraps =
+        possible_end > MachineInt::max(width, Unsigned).to_z_number();
+    for (MemoryLocationRef addr : addrs) {
+      if (wraps) {
+        this->mem_forget_cells(addr);
+        continue;
+      }
+      const CellSetT cells = this->_cells.get(addr);
+      CellSetT remaining = cells;
+      for (VariableRef cell : cells) {
+        const ZNumber offset = CellVariableTrait::offset(cell).to_z_number();
+        const ZNumber size = CellVariableTrait::size(cell).to_z_number();
+        if (offset + size <= begin || offset >= possible_end) {
+          continue;
+        }
+        const bool whole_element =
+            offsets.singleton() && size == bytes && offset >= begin &&
+            (offset - begin) % bytes == 0 && offset + size <= possible_end;
+        if (whole_element) {
+          if (addrs.singleton() && offset + size <= guaranteed_end) {
+            this->strong_update(cell, value);
+          } else {
+            this->weak_update(cell, value);
+          }
+        } else {
+          this->_scalar.dynamic_forget(cell);
+          remaining.remove(cell);
+        }
+      }
+      this->_cells.set(addr, remaining);
+    }
+  }
+
   void mem_set(VariableRef dest,
                const LiteralT& value,
                const LiteralT& size) override {
